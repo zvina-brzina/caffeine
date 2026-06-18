@@ -27,7 +27,33 @@ idle and never locks.
 - A system tray / *StatusNotifierItem* host — built in on KDE; GNOME needs the
   *AppIndicator* extension
 
-### Install the dependencies
+## Install
+
+```
+./install.sh
+```
+
+That's it on most major distros — the installer does everything:
+
+1. installs the dependencies — auto-detecting your package manager
+   (`pacman` / `apt` / `dnf` / `zypper`),
+2. sets up a udev rule + adds you to the `input` group so `/dev/uinput` works
+   without root and survives reboots, and loads the `uinput` kernel module,
+3. installs the `caffeine` launcher to `~/.local/bin`, and
+4. adds a login autostart entry.
+
+After install, **log out and back in** (or reboot) once if you were added to
+the `input` group.
+
+If your package manager isn't auto-detected, the script skips step 1 (and warns)
+but still does steps 2–4 — so just install the dependencies manually first (see
+below) and re-run it.
+
+## Manual install
+
+For when you'd rather not run the script.
+
+### 1. Install the dependencies
 
 Pick whichever matches your distro:
 
@@ -38,8 +64,11 @@ sudo pacman -S --needed pyside6 python-evdev
 # Debian / Ubuntu / Mint
 sudo apt install python3-pyside6.qtwidgets python3-evdev
 
-# Fedora
+# Fedora / RHEL / Rocky / Alma
 sudo dnf install python3-pyside6 python3-evdev
+
+# openSUSE
+sudo zypper install python3-PySide6 python3-evdev
 ```
 
 Or, distro-independently, with pip:
@@ -52,35 +81,11 @@ pip install -r requirements.txt
 > and your distro's kernel input headers. The system packages above avoid this
 > and are recommended.
 
-## Install
+### 2. Grant access to `/dev/uinput` (required)
 
-```
-./install.sh
-```
-
-The installer:
-
-1. installs dependencies (Arch only — on other distros install them yourself
-   first, as shown above; the script skips this step and does the rest),
-2. sets up a udev rule + adds you to the `input` group so `/dev/uinput` works
-   without root and survives reboots, and loads the `uinput` kernel module,
-3. installs the `caffeine` launcher to `~/.local/bin`, and
-4. adds a login autostart entry.
-
-`install.sh` works on **any distro** — only step 1 is Arch-specific. So on
-Debian/Fedora/etc., install the dependencies (above), then run `./install.sh`
-for everything else.
-
-After install, **log out and back in** (or reboot) once if you were added to
-the `input` group.
-
-### Manual setup (without the script)
-
-Steps 2–4 are just shell commands. The only **required** part is `/dev/uinput`
-access — without it the app can't inject input and the tray shows "unavailable":
+Without this the app can't inject input and the tray shows "unavailable":
 
 ```sh
-# grant access to /dev/uinput (persists across reboots)
 sudo cp 99-caffeine-uinput.rules /etc/udev/rules.d/
 sudo udevadm control --reload-rules && sudo udevadm trigger /dev/uinput
 sudo modprobe uinput
@@ -88,8 +93,9 @@ echo uinput | sudo tee /etc/modules-load.d/uinput.conf   # autoload at boot
 sudo usermod -aG input "$USER"                            # then log out/in
 ```
 
-After that you can run `python3 caffeine.py` directly. Installing the launcher
-and autostart entry (steps 3–4) is optional convenience.
+After that you can run `python3 caffeine.py` directly. Installing the `caffeine`
+launcher and a login autostart entry is optional convenience that `install.sh`
+handles for you.
 
 ## Run
 

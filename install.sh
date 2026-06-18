@@ -15,11 +15,36 @@ BIN_DST="$HOME/.local/bin"
 DESKTOP_DST="$HOME/.local/share/applications"
 AUTOSTART_DST="$HOME/.config/autostart"
 
+install_deps() {
+    # Friendly distro name for the log, if available.
+    local distro="unknown"
+    if [[ -r /etc/os-release ]]; then
+        # shellcheck disable=SC1091
+        distro="$(. /etc/os-release && echo "${PRETTY_NAME:-$ID}")"
+    fi
+    echo ">> Detected: $distro"
+
+    # Branch on the available package manager (covers derivatives too).
+    if command -v pacman >/dev/null 2>&1; then          # Arch family
+        sudo pacman -S --needed --noconfirm pyside6 python-evdev
+    elif command -v apt-get >/dev/null 2>&1; then       # Debian/Ubuntu family
+        sudo apt-get update
+        sudo apt-get install -y python3-pyside6.qtwidgets python3-evdev
+    elif command -v dnf >/dev/null 2>&1; then           # Fedora/RHEL family
+        sudo dnf install -y python3-pyside6 python3-evdev
+    elif command -v zypper >/dev/null 2>&1; then        # openSUSE family
+        sudo zypper --non-interactive install python3-PySide6 python3-evdev
+    else
+        echo "!! No supported package manager (pacman/apt/dnf/zypper) found." >&2
+        echo "   Install the deps manually, e.g.:  pip install -r requirements.txt" >&2
+        return 1
+    fi
+}
+
 echo ">> Installing system dependencies (needs sudo)…"
-if command -v pacman >/dev/null 2>&1; then
-    sudo pacman -S --needed --noconfirm pyside6 python-evdev
-else
-    echo "!! pacman not found. Install 'pyside6' and 'python-evdev' manually." >&2
+if ! install_deps; then
+    echo "!! Dependency install failed or was skipped — make sure 'PySide6' and" >&2
+    echo "   'evdev' are available before running 'caffeine'. Continuing setup…" >&2
 fi
 
 echo ">> Installing udev rule for /dev/uinput…"
