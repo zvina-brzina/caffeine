@@ -58,17 +58,38 @@ pip install -r requirements.txt
 ./install.sh
 ```
 
-> The installer is currently **Arch-only** (it uses `pacman`). On other distros,
-> install the dependencies as shown above, then run the app directly (see below).
-> The udev/group setup it performs is generic — see "How it works" if you want
-> to replicate it manually.
+The installer:
 
-This installs dependencies, sets up a udev rule + adds you to the `input` group
-(so `/dev/uinput` works without root and survives reboots), installs the
-`caffeine` launcher to `~/.local/bin`, and adds a login autostart entry.
+1. installs dependencies (Arch only — on other distros install them yourself
+   first, as shown above; the script skips this step and does the rest),
+2. sets up a udev rule + adds you to the `input` group so `/dev/uinput` works
+   without root and survives reboots, and loads the `uinput` kernel module,
+3. installs the `caffeine` launcher to `~/.local/bin`, and
+4. adds a login autostart entry.
 
-If the installer added you to the `input` group, **log out and back in** (or
-reboot) once before first use.
+`install.sh` works on **any distro** — only step 1 is Arch-specific. So on
+Debian/Fedora/etc., install the dependencies (above), then run `./install.sh`
+for everything else.
+
+After install, **log out and back in** (or reboot) once if you were added to
+the `input` group.
+
+### Manual setup (without the script)
+
+Steps 2–4 are just shell commands. The only **required** part is `/dev/uinput`
+access — without it the app can't inject input and the tray shows "unavailable":
+
+```sh
+# grant access to /dev/uinput (persists across reboots)
+sudo cp 99-caffeine-uinput.rules /etc/udev/rules.d/
+sudo udevadm control --reload-rules && sudo udevadm trigger /dev/uinput
+sudo modprobe uinput
+echo uinput | sudo tee /etc/modules-load.d/uinput.conf   # autoload at boot
+sudo usermod -aG input "$USER"                            # then log out/in
+```
+
+After that you can run `python3 caffeine.py` directly. Installing the launcher
+and autostart entry (steps 3–4) is optional convenience.
 
 ## Run
 
