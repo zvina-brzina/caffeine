@@ -1,0 +1,3 @@
+# Give members of the "input" group read/write access to the uinput device,
+# so Caffeine for Teams can create a virtual input device without root.
+KERNEL=="uinput", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput"

@@ -1,0 +1,7 @@
+# Caffeine runtime dependencies (PyPI / pip).
+#
+# NOTE: On most distros it's smoother to install these from the system package
+# manager instead (see README) — installing `evdev` from PyPI compiles a C
+# extension and needs gcc + kernel input headers.
+PySide6>=6.5
+evdev>=1.6
