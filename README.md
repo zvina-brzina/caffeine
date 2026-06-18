@@ -72,18 +72,27 @@ reboot) once before first use.
 
 ## Run
 
-```
-caffeine
+`caffeine` runs in the **background** and returns your shell immediately:
+
+```sh
+caffeine          # start in the background (alias: caffeine start)
+caffeine status   # is it running?
+caffeine stop     # shut it down
 ```
 
-Or just run it directly without installing:
+Without installing, use the script directly the same way:
 
+```sh
+python3 caffeine.py start
+python3 caffeine.py stop
 ```
-python3 caffeine.py
-```
+
+To run it attached to the terminal instead (Ctrl+C to quit), use
+`caffeine --foreground`.
 
 It starts **active** by default (steaming mug). Use the tray menu to
-pause/resume, change the nudge interval, or quit.
+pause/resume, change the nudge interval, or quit. Logs go to
+`~/.cache/caffeine/caffeine.log`.
 
 ## How it works
 

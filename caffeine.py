@@ -12,7 +12,11 @@ No window, no fuss — just a coffee-mug tray icon you can toggle on and off.
 A steaming mug means it's active; a cold grey mug means it's paused.
 """
 
+import argparse
+import atexit
+import os
 import signal
+import subprocess
 import sys
 
 from PySide6.QtCore import QPointF, Qt, QTimer
@@ -280,13 +284,101 @@ class TrayApp:
         if reason == QSystemTrayIcon.Trigger and self.available:
             self.set_active(not self.active)
 
-    def quit(self):
+    def cleanup(self):
         self.timer.stop()
         self.injector.close()
+
+    def quit(self):
+        self.cleanup()
         self.app.quit()
 
 
-def main():
+# ---- process management (background daemon) -----------------------------
+
+
+def _runtime_dir():
+    return os.environ.get("XDG_RUNTIME_DIR") or os.path.expanduser("~/.cache")
+
+
+def _pidfile():
+    return os.path.join(_runtime_dir(), "caffeine.pid")
+
+
+def _logfile():
+    d = os.path.join(os.path.expanduser("~/.cache"), "caffeine")
+    os.makedirs(d, exist_ok=True)
+    return os.path.join(d, "caffeine.log")
+
+
+def _read_pid():
+    try:
+        with open(_pidfile()) as f:
+            return int(f.read().strip())
+    except (FileNotFoundError, ValueError):
+        return None
+
+
+def _alive(pid):
+    if not pid:
+        return False
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
+def do_start() -> int:
+    pid = _read_pid()
+    if _alive(pid):
+        print(f"{APP_NAME} is already running (pid {pid}).")
+        return 0
+    # Launch the GUI in a fully detached session so the console is freed.
+    log = open(_logfile(), "ab")
+    proc = subprocess.Popen(
+        [sys.executable, os.path.realpath(__file__), "--foreground"],
+        stdout=log,
+        stderr=log,
+        stdin=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    with open(_pidfile(), "w") as f:
+        f.write(str(proc.pid))
+    print(f"{APP_NAME} started (pid {proc.pid}). Stop it with: caffeine stop")
+    return 0
+
+
+def do_stop() -> int:
+    pid = _read_pid()
+    if not _alive(pid):
+        print(f"{APP_NAME} is not running.")
+        try:
+            os.remove(_pidfile())
+        except FileNotFoundError:
+            pass
+        return 0
+    os.kill(pid, signal.SIGTERM)
+    print(f"Stopped {APP_NAME} (pid {pid}).")
+    try:
+        os.remove(_pidfile())
+    except FileNotFoundError:
+        pass
+    return 0
+
+
+def do_status() -> int:
+    pid = _read_pid()
+    if _alive(pid):
+        print(f"{APP_NAME} is running (pid {pid}).")
+        return 0
+    print(f"{APP_NAME} is not running.")
+    return 1
+
+
+# ---- the GUI ------------------------------------------------------------
+
+
+def run_app() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
     app.setQuitOnLastWindowClosed(False)
@@ -295,15 +387,57 @@ def main():
         QMessageBox.critical(None, APP_NAME, "No system tray is available.")
         return 1
 
-    # Let Ctrl+C work when launched from a terminal.
-    signal.signal(signal.SIGINT, signal.SIG_DFL)
+    # Remove our pidfile when this process exits.
+    def _cleanup_pidfile():
+        if _read_pid() == os.getpid():
+            try:
+                os.remove(_pidfile())
+            except FileNotFoundError:
+                pass
+
+    atexit.register(_cleanup_pidfile)
+
+    # Quit cleanly on Ctrl+C and on SIGTERM (e.g. `caffeine stop`).
+    signal.signal(signal.SIGINT, lambda *_: app.quit())
+    signal.signal(signal.SIGTERM, lambda *_: app.quit())
     # Wake the Python interpreter periodically so signals get delivered.
     nudge_timer = QTimer()
     nudge_timer.start(250)
     nudge_timer.timeout.connect(lambda: None)
 
-    TrayApp(app)
+    tray = TrayApp(app)
+    app.aboutToQuit.connect(tray.cleanup)
     return app.exec()
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        prog="caffeine",
+        description="Keep your session awake so chat apps stay green.",
+    )
+    parser.add_argument(
+        "command",
+        nargs="?",
+        default="start",
+        choices=["start", "stop", "status"],
+        help="start (default): run in the background; "
+        "stop: shut the app down; status: check if it's running",
+    )
+    parser.add_argument(
+        "--foreground",
+        action="store_true",
+        help="run in the foreground instead of detaching "
+        "(used internally by 'start')",
+    )
+    args = parser.parse_args()
+
+    if args.foreground:
+        return run_app()
+    if args.command == "stop":
+        return do_stop()
+    if args.command == "status":
+        return do_status()
+    return do_start()
 
 
 if __name__ == "__main__":
